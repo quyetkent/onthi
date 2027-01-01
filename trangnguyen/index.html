@@ -1273,6 +1273,7 @@ function luuTen(){
   if(!ten){baoTen('Em nhập tên trước nhé!');$('ten').focus();$('ten').scrollIntoView({block:'center'});return false}
   hs={ten};kho.ghi('hs',hs);baoTen('');
   if(may()&&kho.doc('tengui','')!==ten){kho.ghi('tengui',ten);gui({viec:'ten',ten,luc:Date.now()})}
+  layCu();
   return true;
 }
 
@@ -1382,6 +1383,28 @@ function baoGui(){
   $('guimsg').textContent=dangGui?'Đang gửi kết quả cho thầy cô…':hong?'Chưa gửi được kết quả. Em kiểm tra mạng rồi bấm Gửi lại nhé!':'Đã gửi kết quả cho thầy cô.';
 }
 $('guilai').onclick=guiDi;
+/* Em đã làm bài ở trang cũ: lần đầu dùng tên này trên máy này thì xin lại điểm cũ.
+   Máy chủ chỉ trả cho những tên thầy cô đã cho phép (XEM_LAI trong Code.gs), mỗi em một lần duy nhất; còn lại nhận danh sách rỗng. */
+async function layCu(){
+  const ten=hs.ten;
+  if(!ten||!window.MAYCHU||kho.doc('laycu',[]).includes(ten))return;
+  let ds,may=kho.doc('may','');
+  if(!may)kho.ghi('may',may=Date.now().toString(36)+Math.random().toString(36).slice(2,12)); // để xin lại được khi rớt mạng giữa chừng
+  try{ds=JSON.parse(await (await fetch(window.MAYCHU,{method:'POST',body:JSON.stringify({viec:'cu',ten,may}),credentials:'omit',signal:AbortSignal.timeout?.(40000)})).text())}catch{return} // mất mạng: lần mở sau xin lại
+  if(!Array.isArray(ds))return;
+  kho.ghi('laycu',[...new Set([...kho.doc('laycu',[]),ten])]);
+  const khoaBai=r=>r.bai+'|'+r.dung+'|'+r.giay,co=new Set(ls.filter(r=>r.ten===ten).map(khoaBai)),h2=x=>String(x).padStart(2,'0');
+  const moi=ds.filter(r=>!co.has(khoaBai(r))).sort((a,b)=>b.luc-a.luc).map(r=>{
+    const de=/^Đề số (\d+)$/.exec(r.bai),khoa=de?de[1]-1:CD.find(t=>TEN[t]===r.bai),n=new Date(r.luc),dang={};
+    if(de?!DE_THI[khoa]:!khoa)return null;
+    if(!de)dang[khoa]=[r.dung,r.tong];
+    else if(r.sai.length===r.tong-r.dung)DE_THI[khoa].forEach((id,i)=>{const d=dang[CAU.get(id).t]??=[0,0];d[1]++;if(!r.sai.includes(i+1))d[0]++});
+    return {ten,khoa,bai:r.bai,dung:r.dung,tong:r.tong,diem:r.diem,dang,giay:r.giay,luc:`${h2(n.getHours())}:${h2(n.getMinutes())} ngày ${n.getDate()}/${n.getMonth()+1}`};
+  }).filter(Boolean);
+  if(!moi.length)return;
+  ls=[...ls,...moi].slice(0,100);kho.ghi('ls',ls);
+  if(hs.ten===ten&&!$('nha').hidden&&!$('chao').hidden){const y=scrollY;trangChu();scrollTo(0,y)}
+}
 
 /* ---------- sự kiện ---------- */
 $('hs').onsubmit=e=>{e.preventDefault();if(luuTen()){trangChu();$('chao').scrollIntoView()}};
@@ -1424,6 +1447,7 @@ if(may()){
   $('tensub').textContent='Em ghi đủ họ và tên. Tên và điểm của em được gửi cho thầy cô.';
   $('lssub').textContent='Danh sách này chỉ hiện trên máy em.';
   if(cho.length)guiDi();
+  layCu();
 }
 if(trangCu()){ // em chưa có gì lưu ở đây thì chỉ hiện lời mời sang trang mới
   const cu=ls.length>0||!!bai;
